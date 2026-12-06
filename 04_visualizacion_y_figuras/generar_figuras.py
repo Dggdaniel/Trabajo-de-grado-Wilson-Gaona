@@ -402,41 +402,53 @@ def generar_figura_7(ruta_datos, out_dir):
     r2_exp  = df_exp['R2_CV_Mean'].astype(float).tolist()
     de_exp  = df_exp['R2_CV_SD'].astype(float).tolist()
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 8.2), sharey=True, dpi=300)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.5, 7.8), sharey=True, dpi=300)
     y_pos = np.arange(len(modelos))
-    x_lim_sup = max(max(r2_eval), max(r2_exp)) + 0.09
+    x_lim_sup = max(max(v + e for v, e in zip(r2_eval, de_eval)), max(v + e for v, e in zip(r2_exp, de_exp))) + 0.085
+
+    def _color_familia(nombre):
+        if nombre.startswith('Estructurado clásico'):
+            return '#1f3b5c'
+        if nombre.startswith('Solo texto'):
+            return '#9aa5b1'
+        if nombre.startswith('Híbrido'):
+            return '#d97c38'
+        return '#3572a5'  # Saturados
+
+    colores = [_color_familia(m) for m in modelos]
+    err_kw = {'elinewidth': 1.0, 'capthick': 1.0, 'ecolor': '#333333'}
 
     # Panel A: Bienestar Evaluativo
-    ax1.barh(y_pos, r2_eval, xerr=de_eval, align='center', color=COLOR_AZUL_OSCURO, capsize=3.5, alpha=0.92)
+    ax1.barh(y_pos, r2_eval, xerr=de_eval, align='center', color=colores,
+             capsize=3, height=0.72, alpha=0.92, error_kw=err_kw)
     ax1.set_yticks(y_pos)
-    ax1.set_yticklabels(modelos, fontsize=10)
+    ax1.set_yticklabels(modelos, fontsize=9.5)
     ax1.invert_yaxis()
-    ax1.set_xlabel(r'Coeficiente de Determinación ($R^2$)', fontweight='bold', labelpad=8)
-    ax1.set_title('Bienestar Evaluativo (Satisfacción con la Vida)', fontsize=11.5, fontweight='bold', pad=10)
+    ax1.set_xlabel(r'$R^2$ (validación cruzada, media $\pm$ 1 DE)', fontsize=10, labelpad=8)
+    ax1.set_title('Bienestar evaluativo (satisfacción con la vida)', fontsize=11, fontweight='bold', pad=10)
     ax1.set_xlim(0, x_lim_sup)
     ax1.grid(axis='x', linestyle='--', alpha=0.35, color=COLOR_GRID)
+    ax1.set_axisbelow(True)
     ax1.set_facecolor('#ffffff')
     ax1.spines['top'].set_visible(False)
     ax1.spines['right'].set_visible(False)
     for i, (v, err) in enumerate(zip(r2_eval, de_eval)):
-        ax1.text(v + err + 0.008, i, f'{v:.3f}', va='center', fontsize=9, fontweight='semibold')
+        ax1.text(v + err + 0.011, i, f'{v:.3f}', va='center', fontsize=9, color='#222222')
 
     # Panel B: Bienestar Experiencial
-    ax2.barh(y_pos, r2_exp, xerr=de_exp, align='center', color=COLOR_AZUL_MEDIO, capsize=3.5, alpha=0.92)
-    ax2.set_xlabel(r'Coeficiente de Determinación ($R^2$)', fontweight='bold', labelpad=8)
-    ax2.set_title('Bienestar Experiencial (Índice Afectivo de 3 Ítems)', fontsize=11.5, fontweight='bold', pad=10)
+    ax2.barh(y_pos, r2_exp, xerr=de_exp, align='center', color=colores,
+             capsize=3, height=0.72, alpha=0.92, error_kw=err_kw)
+    ax2.set_xlabel(r'$R^2$ (validación cruzada, media $\pm$ 1 DE)', fontsize=10, labelpad=8)
+    ax2.set_title('Bienestar experiencial (afecto)', fontsize=11, fontweight='bold', pad=10)
     ax2.set_xlim(0, x_lim_sup)
     ax2.grid(axis='x', linestyle='--', alpha=0.35, color=COLOR_GRID)
+    ax2.set_axisbelow(True)
     ax2.set_facecolor('#ffffff')
     ax2.spines['top'].set_visible(False)
     ax2.spines['right'].set_visible(False)
     for i, (v, err) in enumerate(zip(r2_exp, de_exp)):
-        ax2.text(v + err + 0.008, i, f'{v:.3f}', va='center', fontsize=9, fontweight='semibold')
+        ax2.text(v + err + 0.011, i, f'{v:.3f}', va='center', fontsize=9, color='#222222')
 
-    plt.suptitle(
-        r'Comparación del Coeficiente de Determinación ($R^2 \pm 1$ DE) entre Modelos',
-        fontsize=13, fontweight='bold', y=0.98
-    )
     plt.tight_layout()
 
     guardar_figura(fig, out_dir, 'figura7_comparacion_r2')
