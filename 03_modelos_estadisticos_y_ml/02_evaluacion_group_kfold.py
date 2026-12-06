@@ -32,7 +32,9 @@ from patsy import dmatrix
 warnings.filterwarnings('ignore')
 
 RUTA_BASE = os.path.dirname(os.path.abspath(__file__))
-RUTA_DATOS = os.path.abspath(os.path.join(RUTA_BASE, '..', '..'))
+_cand_1 = os.path.abspath(os.path.join(RUTA_BASE, '..'))
+_cand_2 = os.path.abspath(os.path.join(RUTA_BASE, '..', '..'))
+RUTA_DATOS = _cand_1 if os.path.exists(os.path.join(_cand_1, 'base_final_embedings.csv')) else _cand_2
 KEY_COLS = ['DIRECTORIO', 'SECUENCIA_P', 'ORDEN']
 
 print('=== PASO 1: CARGANDO MICRODATOS Y LLAVES COMPUESTAS DE HOGAR Y PERSONA ===')
@@ -91,16 +93,17 @@ def cargar_embeddings(ruta_csv, prefijo, df_llaves_ref):
         final_cols = list(rename_map.values())
         assert not merged[final_cols].isna().any().any(), f'Hay llaves sin embedding en {ruta_csv}'
         print(f'  - [{prefijo}] Alineación exacta por llave compuesta (DIRECTORIO, SECUENCIA_P, ORDEN): {merged[final_cols].shape}')
-        out = merged[final_cols]
+        out = merged[final_cols].astype(np.float32)
         out.index = df_llaves_ref.index
         return out
     else:
         assert len(emb_df) == len(df_llaves_ref), (
             f'Filas no coinciden en {ruta_csv}: {len(emb_df)} vs {len(df_llaves_ref)}'
         )
+        emb_df = emb_df.astype(np.float32)
         emb_df.columns = [c if str(c).startswith(f'{prefijo}_') else f'{prefijo}_{c}' for c in emb_df.columns]
         emb_df.index = df_llaves_ref.index
-        print(f'  - [{prefijo}] Advertencia: archivo sin columnas llave; alineado por orden verificado ({emb_df.shape}).')
+        print(f'  - [{prefijo}] Advertencia: archivo sin columnas llave; alineado por orden verificado ({emb_df.shape}, float32).')
         print('    (Al regenerar embeddings con los scripts actualizados de fase 2 se incluirá llave compuesta).')
         return emb_df
 
@@ -122,7 +125,7 @@ var_exp_puro = 'afecto_puro'
 
 base_modelo_ml = base_trabajo[variables_tradicionales + [var_eval]].copy()
 base_modelo_ml['sexo_nacimiento'] = base_modelo_ml['sexo_nacimiento'].astype(str)
-base_modelo_ml['nivel_educativo_alcanzado'] = base_modelo_ml['nivel_educativo_alcanzado'].astype(str)
+base_modelo_ml['nivel_educativo_alcanzado'] = base_modelo_ml['nivel_educativo_alcanzado'].fillna('Sin información').astype(str)
 
 # Construcción del índice de afecto puro (3 ítems de balance afectivo)
 base_modelo_ml[var_exp_puro] = (
@@ -189,8 +192,18 @@ def dummificar_matriz(columnas):
 
     X_d = pd.get_dummies(X_sub[cat_c], drop_first=True)
     X_out = pd.concat([X_sub[num_c], X_d], axis=1)
-    X_out.columns = [re.sub(r'[^\w]', '_', str(c)) for c in X_out.columns]
-    return X_out
+    # Limpiar nombres y garantizar unicidad estricta para LightGBM
+    raw_names = [re.sub(r'[^\w]', '_', str(c)) for c in X_out.columns]
+    seen, unique_names = {}, []
+    for nm in raw_names:
+        if nm in seen:
+            seen[nm] += 1
+            unique_names.append(f'{nm}__{seen[nm]}')
+        else:
+            seen[nm] = 0
+            unique_names.append(nm)
+    X_out.columns = unique_names
+    return X_out.astype(np.float32)
 
 print('Dummificando Matriz Saturada Completa...')
 X_trad_ampliada = dummificar_matriz(cols_keep_full)

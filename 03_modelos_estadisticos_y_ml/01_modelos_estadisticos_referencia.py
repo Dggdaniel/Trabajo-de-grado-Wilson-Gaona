@@ -27,7 +27,9 @@ from statsmodels.miscmodels.ordinal_model import OrderedModel
 warnings.filterwarnings('ignore')
 
 RUTA_BASE = os.path.dirname(os.path.abspath(__file__))
-RUTA_DATOS = os.path.abspath(os.path.join(RUTA_BASE, '..', '..'))
+_cand_1 = os.path.abspath(os.path.join(RUTA_BASE, '..'))
+_cand_2 = os.path.abspath(os.path.join(RUTA_BASE, '..', '..'))
+RUTA_DATOS = _cand_1 if os.path.exists(os.path.join(_cand_1, 'base_final_embedings.csv')) else _cand_2
 
 print('=== MODELOS ESTADÍSTICOS TRADICIONALES DE REFERENCIA (CON Y SIN DOMINIOS) ===')
 print('1. Cargando microdatos depurados de la ECV 2024...')
@@ -65,8 +67,12 @@ cols_sin_dominios = [
 # Especificación completa (con satisfacciones de dominio: salud y ocupación)
 cols_con_dominios = cols_sin_dominios + ['satisfaccion_salud', 'satisfaccion_ocupacion']
 
-# Verificar completitud muestral
-df_eval = df.dropna(subset=['satisfaccion_vida', 'bienestar_experiencial', 'FEX_C'] + cols_con_dominios).copy()
+# Garantizar categoría explícita 'Sin información' en nivel educativo (evita perder filas)
+if 'nivel_educativo_alcanzado' in df.columns:
+    df['nivel_educativo_alcanzado'] = df['nivel_educativo_alcanzado'].fillna('Sin información').astype(str)
+
+# Verificar completitud muestral (solo sobre dependientes y ponderador)
+df_eval = df.dropna(subset=['satisfaccion_vida', 'bienestar_experiencial', 'FEX_C']).copy()
 print(f'  - Muestra analítica completa: N = {len(df_eval):,} personas en {df_eval["cluster_hogar"].nunique():,} hogares.')
 
 pesos = df_eval['FEX_C']
@@ -105,8 +111,9 @@ print('=' * 75)
 print(f'-> Ajustando Logit sin dominios (p = {X_sin.shape[1]})...')
 mod_logit_sin = OrderedModel(y_eval, X_sin, distr='logit')
 res_logit_sin = mod_logit_sin.fit(
-    method='bfgs', cov_type='cluster', cov_kwds={'groups': df_eval['cluster_hogar']}, disp=False
+    method='bfgs', maxiter=1000, cov_type='cluster', cov_kwds={'groups': df_eval['cluster_hogar']}, disp=False
 )
+print(f'   Convergencia BFGS (sin dominios): {res_logit_sin.mle_retvals.get("converged", "N/A")}')
 pseudo_r2_sin = 1.0 - (res_logit_sin.llf / res_logit_sin.llnull)
 print(f'   Ingreso total log (sin dominios): beta = {res_logit_sin.params["ingreso_total_log"]:.4f}, '
       f'EE = {res_logit_sin.bse["ingreso_total_log"]:.4f}, '
@@ -116,8 +123,9 @@ print(f'   Ingreso total log (sin dominios): beta = {res_logit_sin.params["ingre
 print(f'-> Ajustando Logit con dominios: salud y ocupación (p = {X_con.shape[1]})...')
 mod_logit_con = OrderedModel(y_eval, X_con, distr='logit')
 res_logit_con = mod_logit_con.fit(
-    method='bfgs', cov_type='cluster', cov_kwds={'groups': df_eval['cluster_hogar']}, disp=False
+    method='bfgs', maxiter=1000, cov_type='cluster', cov_kwds={'groups': df_eval['cluster_hogar']}, disp=False
 )
+print(f'   Convergencia BFGS (con dominios): {res_logit_con.mle_retvals.get("converged", "N/A")}')
 pseudo_r2_con = 1.0 - (res_logit_con.llf / res_logit_con.llnull)
 print(f'   Ingreso total log (con dominios): beta = {res_logit_con.params["ingreso_total_log"]:.4f}, '
       f'EE = {res_logit_con.bse["ingreso_total_log"]:.4f}, '
