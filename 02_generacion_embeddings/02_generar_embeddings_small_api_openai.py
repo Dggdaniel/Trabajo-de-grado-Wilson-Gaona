@@ -46,6 +46,10 @@ for i in range(0, len(textos), batch_size):
 
 if len(embeddings_totales) > 0:
     df_out = pd.DataFrame(embeddings_totales)
+    # Conservar llave compuesta (DIRECTORIO, SECUENCIA_P, ORDEN) para unión exacta sin depender de posición
+    for col_key in ['ORDEN', 'SECUENCIA_P', 'DIRECTORIO']:
+        if col_key in df_textos.columns:
+            df_out.insert(0, col_key, df_textos[col_key].values)
     output_file = os.path.join(RUTA_DATOS, 'embeding generados con text-embedding-3-small.csv')
     df_out.to_csv(output_file, index=False)
-    print(f'¡Embeddings de OpenAI guardados exitosamente en: {output_file}!')
+    print(f'¡Embeddings de OpenAI guardados exitosamente con llaves compuestas en: {output_file}!')

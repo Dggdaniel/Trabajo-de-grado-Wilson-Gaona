@@ -62,7 +62,8 @@ COLUMNAS_EXCLUIR = set(
     + EXCLUIR_TRADICIONALES + EXCLUIR_DERIVADAS
 )
 
-# Componentes MCA / PCA: nunca deben entrar al texto
+# Componentes MCA / PCA: no existen en la base cruda de la ECV 2024;
+# esta expresión regular se conserva únicamente como salvaguarda defensiva.
 PATRON_MCA_PCA = re.compile(r'^(MC|PC)\d+$')
 
 def excluida(clave):
@@ -77,9 +78,9 @@ df = pd.read_excel(input_file, nrows=LIMITE)
 textos_originales = df['texto_embedding'].fillna('').astype(str)
 print(f'  - {len(df):,} observaciones cargadas.')
 
-# Llaves de hogar (mismo orden de filas que validacion_final.xlsx y los embeddings)
+# Llaves compuestas de hogar y persona (DIRECTORIO, SECUENCIA_P, ORDEN)
 ids = pd.read_csv(os.path.join(RUTA_DATOS, 'base_final_embedings.csv'),
-                  usecols=['DIRECTORIO', 'SECUENCIA_P'], nrows=LIMITE)
+                  usecols=['DIRECTORIO', 'SECUENCIA_P', 'ORDEN'], nrows=LIMITE)
 assert len(ids) == len(df), f'Filas no coinciden: textos={len(df)} vs llaves={len(ids)}'
 
 claves_vistas, claves_quitadas = set(), set()
@@ -113,6 +114,7 @@ print('  - Auditoría OK: ninguna variable principal, dependiente ni MCA/PCA apa
 df_out = pd.DataFrame({
     'DIRECTORIO': ids['DIRECTORIO'],
     'SECUENCIA_P': ids['SECUENCIA_P'],
+    'ORDEN': ids['ORDEN'],
     'texto_serializado': textos_serializados,
 })
 

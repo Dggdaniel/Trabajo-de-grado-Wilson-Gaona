@@ -41,11 +41,10 @@ OUTPUT_PKL = os.path.join(RUTA_DATOS, "embeddings_qwen.pkl")
 OUTPUT_CSV = os.path.join(RUTA_DATOS, "embeding generados con qwen.csv")
 CHECKPOINT_FILE = os.path.join(RUTA_BASE, "checkpoint_qwen_embeddings.pkl")
 
-# Modelo Qwen local (gte-Qwen2 / Qwen3 / Qwen-Embedding)
+# Modelo Qwen local (gte-Qwen2-1.5B-instruct)
 # Opciones recomendadas:
-#   - "Alibaba-NLP/gte-Qwen2-1.5B-instruct" (SentenceTransformers - muy rapido y ligero)
-#   - "Alibaba-NLP/gte-Qwen2-7B-instruct"   (SentenceTransformers - maximo rendimiento)
-#   - "Qwen/Qwen3-Embedding-8B" 
+#   - "Alibaba-NLP/gte-Qwen2-1.5B-instruct" (SentenceTransformers - modelo oficial de la tesis)
+#   - "Alibaba-NLP/gte-Qwen2-7B-instruct"   (SentenceTransformers - mayor tamaño)
 DEFAULT_MODEL = "Alibaba-NLP/gte-Qwen2-1.5B-instruct"
 
 # Parametros de ejecucion en lotes
@@ -322,11 +321,10 @@ def generar_embeddings_por_lotes(model, textos, batch_size=64, checkpoint_path=C
 # =============================================================================
 # 5. GUARDADO EN FORMATOS OFICIALES (PKL Y CSV)
 # =============================================================================
-def guardar_resultados(embeddings_list, output_pkl=OUTPUT_PKL, output_csv=OUTPUT_CSV):
+def guardar_resultados(embeddings_list, output_pkl=OUTPUT_PKL, output_csv=OUTPUT_CSV, df_keys=None):
     """
-    Guarda los embeddings exactamente en los formatos usados para OpenAI Small:
-      - Archivo .pkl: Lista de listas / Matriz de numpy serializada con pickle.
-      - Archivo .csv: Columnas indexadas '0', '1', ..., 'D-1' con 'Unnamed: 0' como indice.
+    Guarda los embeddings en formatos PKL y CSV, conservando las llaves
+    compuestas (DIRECTORIO, SECUENCIA_P, ORDEN) cuando están disponibles.
     """
     print(f"\n[*] Guardando embeddings...")
     matriz_emb = np.array(embeddings_list, dtype=np.float32)
@@ -339,11 +337,15 @@ def guardar_resultados(embeddings_list, output_pkl=OUTPUT_PKL, output_csv=OUTPUT
         pickle.dump(embeddings_list, f, protocol=pickle.HIGHEST_PROTOCOL)
     print(f"[+] Archivo PKL guardado exitosamente.")
 
-    # 2. Guardar archivo .csv (formato identico a embeding generados con text-embedding-3-small.csv)
+    # 2. Guardar archivo .csv con llave compuesta para unión exacta sin depender de posición
     print(f"[*] Generando DataFrame y exportando a '{output_csv}' ...")
     df_out = pd.DataFrame(matriz_emb)
     df_out.columns = [str(i) for i in range(n_dim)]
-    df_out.to_csv(output_csv, index=True) # index=True genera 'Unnamed: 0' como en el archivo original
+    if df_keys is not None:
+        for col_key in ['ORDEN', 'SECUENCIA_P', 'DIRECTORIO']:
+            if col_key in df_keys.columns:
+                df_out.insert(0, col_key, df_keys[col_key].values[:n_filas])
+    df_out.to_csv(output_csv, index=False)
     print(f"[+] Archivo CSV guardado exitosamente.")
 
     # Opcional: Eliminar checkpoint una vez completado exitosamente
@@ -387,8 +389,8 @@ def main():
     if args.limit:
         print(f"[*] Limite de observaciones (Modo Prueba): {args.limit}")
     
-    # 1. Cargar datos
-    _, textos = cargar_textos(args.input, args.col_text, limit=args.limit)
+    # 1. Cargar datos (incluyendo llaves compuestas DIRECTORIO, SECUENCIA_P, ORDEN)
+    df_input, textos = cargar_textos(args.input, args.col_text, limit=args.limit)
 
     
     # 2. Cargar modelo local
@@ -403,8 +405,8 @@ def main():
         checkpoint_path=CHECKPOINT_FILE
     )
     
-    # 4. Guardar resultados
-    guardar_resultados(embeddings, args.output_pkl, args.output_csv)
+    # 4. Guardar resultados con llaves compuestas
+    guardar_resultados(embeddings, args.output_pkl, args.output_csv, df_keys=df_input)
 
 
 if __name__ == "__main__":
