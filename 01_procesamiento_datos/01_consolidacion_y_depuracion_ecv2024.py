@@ -18,7 +18,9 @@ import pandas as pd
 warnings.filterwarnings('ignore')
 
 RUTA_BASE = os.path.dirname(os.path.abspath(__file__))
-RUTA_DATOS = os.path.abspath(os.path.join(RUTA_BASE, '..', '..'))
+_cand_1 = os.path.abspath(os.path.join(RUTA_BASE, '..'))
+_cand_2 = os.path.abspath(os.path.join(RUTA_BASE, '..', '..'))
+RUTA_DATOS = _cand_1 if os.path.exists(os.path.join(_cand_1, 'base_final_embedings.csv')) else _cand_2
 
 print('=== 01_CONSOLIDACION_Y_DEPURACION_ECV2024.PY ===')
 print('1. Cargando microdatos unificados de la Encuesta de Calidad de Vida (ECV 2024)...')
