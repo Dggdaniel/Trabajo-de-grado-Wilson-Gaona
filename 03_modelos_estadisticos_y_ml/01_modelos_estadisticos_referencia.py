@@ -18,6 +18,8 @@ Nota metodológica:
 """
 
 import os
+import sys
+import argparse
 import warnings
 import numpy as np
 import pandas as pd
@@ -30,6 +32,14 @@ RUTA_BASE = os.path.dirname(os.path.abspath(__file__))
 _cand_1 = os.path.abspath(os.path.join(RUTA_BASE, '..'))
 _cand_2 = os.path.abspath(os.path.join(RUTA_BASE, '..', '..'))
 RUTA_DATOS = _cand_1 if os.path.exists(os.path.join(_cand_1, 'base_final_embedings.csv')) else _cand_2
+
+parser = argparse.ArgumentParser(description='Modelos estadísticos de referencia y descriptivos.')
+parser.add_argument(
+    '--solo-descriptivos',
+    action='store_true',
+    help='Calcula y exporta las estadísticas descriptivas de la muestra final sin estimar los modelos.'
+)
+args, _ = parser.parse_known_args()
 
 print('=== MODELOS ESTADÍSTICOS TRADICIONALES DE REFERENCIA (CON Y SIN DOMINIOS) ===')
 print('1. Cargando microdatos depurados de la ECV 2024...')
@@ -74,6 +84,156 @@ if 'nivel_educativo_alcanzado' in df.columns:
 # Verificar completitud muestral (solo sobre dependientes y ponderador)
 df_eval = df.dropna(subset=['satisfaccion_vida', 'bienestar_experiencial', 'FEX_C']).copy()
 print(f'  - Muestra analítica completa: N = {len(df_eval):,} personas en {df_eval["cluster_hogar"].nunique():,} hogares.')
+
+def calcular_descriptivos(df_muestra, ruta_salida):
+    """Calcula y exporta estadísticas descriptivas (sin ponderar y ponderadas por FEX_C)."""
+    n_filas = int(len(df_muestra))
+    n_directorio = int(df_muestra['cluster_hogar'].astype(str).str.split('_').str[0].nunique())
+    n_hogares = int(df_muestra['cluster_hogar'].nunique())
+    prom_dir = n_filas / n_directorio
+    prom_hog = n_filas / n_hogares
+
+    print('\n=== VERIFICACIÓN DE MUESTRA PARA DESCRIPTIVOS ===')
+    print(f'  - Filas (personas):                     {n_filas:,}')
+    print(f'  - Hogares únicos (cluster_hogar):       {n_hogares:,} (promedio {prom_hog:.6f} personas/hogar)')
+    print(f'  - Viviendas únicas (DIRECTORIO):        {n_directorio:,} (promedio {prom_dir:.6f} personas/DIRECTORIO)')
+
+    if n_filas != 178511 or n_hogares != 85384:
+        raise ValueError(
+            f'La muestra no coincide con 178,511 personas y 85,384 hogares '
+            f'(obtenido: {n_filas:,} personas y {n_hogares:,} hogares).'
+        )
+
+    # 1. Variables continuas
+    vars_continuas = [
+        ('satisfaccion_vida', 'Bienestar evaluativo (satisfacción con la vida, 0-10)'),
+        ('bienestar_experiencial', 'Bienestar experiencial (índice afectivo 3 ítems, 0-10)'),
+        ('ingreso_total_log', 'Logaritmo del ingreso total del hogar'),
+        ('satisfaccion_salud', 'Satisfacción con la salud (0-10)'),
+        ('satisfaccion_ocupacion', 'Satisfacción con la ocupación (0-10)'),
+    ]
+
+    filas_cont = []
+    for col, etiqueta in vars_continuas:
+        sub = df_muestra[[col, 'FEX_C']].dropna()
+        x = sub[col].astype(float).to_numpy()
+        w = sub['FEX_C'].astype(float).to_numpy()
+
+        n_val = int(len(x))
+        media_sin = float(np.mean(x))
+        de_sin = float(np.std(x, ddof=1))
+        min_val = float(np.min(x))
+        max_val = float(np.max(x))
+
+        w_sum = float(np.sum(w))
+        media_pond = float(np.sum(w * x) / w_sum)
+        de_pond = float(np.sqrt(np.sum(w * (x - media_pond) ** 2) / (w_sum - 1.0)))
+
+        filas_cont.append({
+            'variable': col,
+            'etiqueta': etiqueta,
+            'n': n_val,
+            'faltantes': int(n_filas - n_val),
+            'media_sin_ponderar': media_sin,
+            'de_sin_ponderar': de_sin,
+            'min': min_val,
+            'max': max_val,
+            'n_ponderado': w_sum,
+            'media_ponderada': media_pond,
+            'de_ponderada': de_pond,
+        })
+
+    df_cont = pd.DataFrame(filas_cont)
+
+    # 2. Variables categóricas
+    etiquetas_educ = {
+        '1': 'Ninguno',
+        '2': 'Preescolar',
+        '3': 'Básica primaria (1.º–5.º)',
+        '4': 'Básica secundaria (6.º–9.º)',
+        '5': 'Media (10.º–13.º)',
+        '6': 'Técnico sin título',
+        '7': 'Técnico con título',
+        '8': 'Tecnológico sin título',
+        '9': 'Tecnológico con título',
+        '10': 'Universitario sin título',
+        '11': 'Universitario con título',
+        '12': 'Posgrado sin título',
+        '13': 'Posgrado con título',
+        'missing': 'Sin información',
+        'Sin información': 'Sin información',
+    }
+    orden_educ = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', 'missing', 'Sin información']
+    orden_edad = ['15 a 18 años', '19-26_Joven_Adulto', '27-39_Adulto_Joven', '40-59_Adulto_Medio', '60+_Adulto_Mayor']
+
+    def resumir_categorica(col, etiqueta_var, mapa_etiquetas=None, orden=None):
+        sub = df_muestra[[col, 'FEX_C']].copy()
+        sub = sub[sub[col].notna()].copy()
+        sub[col] = sub[col].astype(str)
+        n_total = int(len(sub))
+        w_total = float(sub['FEX_C'].sum())
+
+        agrup = sub.groupby(col, sort=False).agg(
+            n=('FEX_C', 'size'),
+            n_ponderado=('FEX_C', 'sum')
+        ).reset_index()
+
+        if orden is not None:
+            orden_idx = {k: i for i, k in enumerate(orden)}
+            agrup['_ord'] = agrup[col].map(lambda v: orden_idx.get(v, 9999))
+            agrup = agrup.sort_values(['_ord', col]).drop(columns=['_ord'])
+        else:
+            try:
+                agrup['_num'] = pd.to_numeric(agrup[col])
+                agrup = agrup.sort_values('_num').drop(columns=['_num'])
+            except (ValueError, TypeError):
+                agrup = agrup.sort_values(col)
+
+        filas = []
+        for _, row in agrup.iterrows():
+            cod = row[col]
+            etiq = mapa_etiquetas.get(cod, cod) if mapa_etiquetas else cod
+            n_cat = int(row['n'])
+            w_cat = float(row['n_ponderado'])
+            filas.append({
+                'variable': col,
+                'etiqueta_variable': etiqueta_var,
+                'codigo': cod,
+                'categoria': etiq,
+                'n': n_cat,
+                'pct_sin_ponderar': 100.0 * n_cat / n_total,
+                'n_ponderado': w_cat,
+                'pct_ponderado': 100.0 * w_cat / w_total,
+                'n_total_variable': n_total,
+                'faltantes_variable': int(n_filas - n_total),
+            })
+        return filas
+
+    filas_cat = []
+    filas_cat.extend(resumir_categorica('sexo_nacimiento', 'Sexo'))
+    filas_cat.extend(resumir_categorica('grupo_edad', 'Grupo de edad', orden=orden_edad))
+    filas_cat.extend(resumir_categorica('estado_conyugal', 'Estado conyugal'))
+    filas_cat.extend(resumir_categorica('nivel_educativo_alcanzado', 'Nivel educativo alcanzado', mapa_etiquetas=etiquetas_educ, orden=orden_educ))
+
+    df_cat = pd.DataFrame(filas_cat)
+    df_dep = pd.DataFrame(resumir_categorica('P1_DEPARTAMENTO', 'Departamento'))
+
+    path_cont = os.path.join(ruta_salida, 'descriptivos_continuas.csv')
+    path_cat = os.path.join(ruta_salida, 'descriptivos_categoricas.csv')
+    path_dep = os.path.join(ruta_salida, 'descriptivos_departamento.csv')
+
+    df_cont.to_csv(path_cont, index=False, encoding='utf-8-sig')
+    df_cat.to_csv(path_cat, index=False, encoding='utf-8-sig')
+    df_dep.to_csv(path_dep, index=False, encoding='utf-8-sig')
+
+    print(f'  - Guardado: {path_cont}')
+    print(f'  - Guardado: {path_cat}')
+    print(f'  - Guardado: {path_dep}')
+    return df_cont, df_cat, df_dep
+
+if args.solo_descriptivos:
+    calcular_descriptivos(df_eval, RUTA_DATOS)
+    sys.exit(0)
 
 pesos = df_eval['FEX_C']
 y_eval = df_eval['satisfaccion_vida'].astype(int)
