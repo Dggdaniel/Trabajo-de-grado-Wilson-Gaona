@@ -71,7 +71,7 @@ df['bienestar_experiencial'] = (
 # Especificación base (sin satisfacciones de dominio)
 cols_sin_dominios = [
     'ingreso_total_log', 'sexo_nacimiento', 'grupo_edad',
-    'nivel_educativo_alcanzado', 'estado_conyugal', 'P1_DEPARTAMENTO'
+    'nivel_educativo_alcanzado', 'en_pareja', 'P1_DEPARTAMENTO'
 ]
 
 # Especificación completa (con satisfacciones de dominio: salud y ocupación)
@@ -253,11 +253,12 @@ def formatear_tabla(res, es_logit=False):
     return df_tab
 
 # Matrices de diseño (con ingreso logarítmico lineal)
+df_eval['en_pareja'] = df_eval['estado_conyugal'].isin([1, 2, 6]).astype(int)
 X_sin = pd.get_dummies(df_eval[cols_sin_dominios], drop_first=True, dtype=float)
 X_con = pd.get_dummies(df_eval[cols_con_dominios], drop_first=True, dtype=float)
 
 # Identificar categorías base (las omitidas por drop_first=True)
-cat_cols = ['sexo_nacimiento', 'grupo_edad', 'nivel_educativo_alcanzado', 'estado_conyugal', 'P1_DEPARTAMENTO']
+cat_cols = ['sexo_nacimiento', 'grupo_edad', 'nivel_educativo_alcanzado', 'P1_DEPARTAMENTO']
 bases_ref = {c: sorted(df_eval[c].dropna().astype(str).unique())[0] for c in cat_cols}
 print(f'  - Categorías base (referencia): {bases_ref}')
 
