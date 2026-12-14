@@ -66,22 +66,60 @@ pip install -r requirements.txt
 
 ---
 
-## 4. Orden de Ejecución para una Corrida Única Reproducible
+## 4. Reproducción Completa desde los Microdatos Crudos del DANE
 
-Coloque los archivos de datos (`base_final_embedings.csv`, `validacion_final.xlsx` y los archivos de embeddings) en el directorio padre del repositorio y ejecute en orden:
+### 4.1. Insumos necesarios
+1. **Microdatos crudos de la ECV 2024 (DANE):** descargue los 7 módulos en formato CSV desde el [Catálogo 861 del DANE](https://microdatos.dane.gov.co/index.php/catalog/861) y colóquelos en la carpeta `./datos/` (o en la carpeta raíz de datos):
+   - `Datos de la vivienda.csv`
+   - `Condiciones de vida del hogar y tenencia de bienes.csv`
+   - `Salud.csv`
+   - `Características y composición del hogar.csv`
+   - `Educación.csv`
+   - `Servicios del hogar.csv`
+   - `Fuerza de trabajo.csv`
+2. **Diccionario de saltos lógicos (`Diccionario_datos_ENCV2024.xlsx`):** incluido en este repositorio (construido a partir del diccionario oficial del DANE en el Catálogo 861, hoja `ajuste`). El paso 01 lo usa automáticamente para aplicar los saltos lógicos de la encuesta.
+
+### 4.2. Orden de ejecución (carpetas `01` a `04`)
+
+> **Importante sobre `--reconstruir`:** si `base_final_embedings.csv` ya existe y ejecuta `01_consolidacion_y_depuracion_ecv2024.py` **sin** `--reconstruir`, el script solo audita la base existente y genera los descriptivos (no vuelve a consolidar los 7 CSV crudos). Para reconstruir todo desde cero, pase `--reconstruir`.
 
 ```bash
-# 1. Auditoría de muestra, índice afectivo de 3 ítems y tabla de estadísticos descriptivos
-python 01_procesamiento_datos/01_consolidacion_y_depuracion_ecv2024.py
+# --- 01. Procesamiento de datos ---
+# 1a. Consolida los 7 CSV crudos del DANE, aplica saltos lógicos y construye la muestra final
+#     Genera: base_final_embedings.csv, validacion_final.xlsx y estadisticos_descriptivos_ecv2024.xlsx
+python 01_procesamiento_datos/01_consolidacion_y_depuracion_ecv2024.py --reconstruir
 
-# 2. Modelos econométricos de referencia (Cuadros 2 y 3, con y sin satisfacciones de dominio)
+# 1b. (Opcional) Filtrado de completitud (< 80 % nulos) y varianza sobre validacion_final.xlsx
+#     Genera: base_para_embeddings_filtrada_final.csv
+python 01_procesamiento_datos/02_seleccion_y_depuracion_variables.py
+
+# --- 02. Generación de embeddings ---
+# 2a. Serialización textual (excluye dependientes, identificadores y bloque clásico)
+#     Genera: base_textos_serializados.csv y variables_serializacion.csv
+python 02_generacion_embeddings/01_preparacion_datos_serializacion.py
+
+# 2b. Embeddings OpenAI (requiere OPENAI_API_KEY en el entorno; proceso de varias horas)
+#     Genera: "embeding generados con text-embedding-3-small.csv"
+python 02_generacion_embeddings/02_generar_embeddings_small_api_openai.py
+
+# 2c. Embeddings locales Qwen (requiere GPU CUDA recomendada; proceso de varias horas)
+#     Genera: "embeding generados con qwen.csv" y embeddings_qwen.pkl
+python 02_generacion_embeddings/03_generar_embeddings_qwen_local.py
+
+# --- 03. Modelos estadísticos y de aprendizaje automático ---
+# 3a. Logit Ordenado y WLS ponderado con y sin dominios (tarda horas;
+#     use --solo-descriptivos para exportar únicamente descriptivos_continuas.csv,
+#     descriptivos_categoricas.csv y descriptivos_departamento.csv)
+#     Genera: resultados_modelos_tradicionales_completos.xlsx
 python 03_modelos_estadisticos_y_ml/01_modelos_estadisticos_referencia.py
 
-# 3. Evaluación predictiva de las 15 especificaciones (Cuadros 4 y 5 + pruebas pareadas Nadeau-Bengio)
+# 3b. Evaluación 10-Folds GroupKFold + Test Holdout 10 % de las 15 especificaciones (tarda horas)
+#     Genera: resultados_group_kfold_y_holdout.xlsx
 python 03_modelos_estadisticos_y_ml/02_evaluacion_group_kfold.py
 
-# 4. Generación de todas las figuras oficiales (Figuras 1 a 7 en PDF vectorial y PNG 300 DPI)
-#    La Figura 7 lee directamente los resultados de resultados_group_kfold_y_holdout.xlsx
+# --- 04. Visualización y figuras ---
+# 4. Genera las 7 figuras oficiales en PDF vectorial y PNG (300 DPI)
+#    Genera: imagenes_tesis_final/ (Figuras 1 a 7)
 python 04_visualizacion_y_figuras/generar_figuras.py
 ```
 

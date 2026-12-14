@@ -6,6 +6,7 @@ __pycache__/
 # Data files (do not commit large microdata)
 *.csv
 *.xlsx
+!Diccionario_datos_ENCV2024.xlsx
 *.parquet
 *.zip
 *.tar.gz
