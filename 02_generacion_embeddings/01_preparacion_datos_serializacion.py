@@ -127,4 +127,20 @@ pd.DataFrame({
 nombre_salida = 'base_textos_serializados.csv' if LIMITE is None else f'base_textos_serializados_prueba_{LIMITE}.csv'
 output_file = os.path.join(RUTA_DATOS, nombre_salida)
 df_out.to_csv(output_file, index=False, encoding='utf-8')
+
+# Auditoría de longitud en tokens (tiktoken cl100k_base, tokenizador de text-embedding-3-small)
+try:
+    import tiktoken
+    enc = tiktoken.get_encoding('cl100k_base')
+    toks = enc.encode_batch(df_out['texto_serializado'].fillna('').astype(str).tolist(), num_threads=8)
+    lens_tok = np.array([len(t) for t in toks], dtype=int)
+    print(
+        f'  - Longitud en tokens (tiktoken cl100k_base): media = {lens_tok.mean():.2f}, '
+        f'DE = {lens_tok.std(ddof=1):.2f}, min = {lens_tok.min()}, '
+        f'mediana = {np.median(lens_tok):.1f}, p95 = {np.percentile(lens_tok, 95):.1f}, '
+        f'max = {lens_tok.max()}, >512 tokens = {100.0 * (lens_tok > 512).mean():.2f}%'
+    )
+except ImportError:
+    print('  - Advertencia: tiktoken no está instalado; se omite el conteo exacto de tokens.')
+
 print(f'¡Preprocesamiento finalizado! Textos serializados guardados en: {output_file}')
